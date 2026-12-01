@@ -1,6 +1,6 @@
 # AI Quota Bot
 
-Cloudflare Worker 汇总 ZenMux Subscription、ZenMux PAYG 和 Krill AI 额度，定时推送到企业微信群机器人，并通过 Telegram 群聊 `/quota` 指令按需查询。
+Cloudflare Worker 汇总 ZenMux Subscription、ZenMux PAYG 和 Krill AI 额度，通过 Telegram 群聊 `/quota` 指令按需查询。
 
 ## 本地开发
 
@@ -16,18 +16,14 @@ npm run dev
 
 - `GET /health`：健康检查。
 - `GET /ready`：检查必需环境变量。
-- `GET /preview`：生成但不发送播报，需 `Authorization: Bearer $ADMIN_TOKEN`。
-- `POST /run`：立即发送播报，需管理员令牌。
 - `POST /telegram/webhook`：接收 Telegram webhook；响应 allowlist 群聊中的 `/quota`，也支持 `/quota@bot_username`。
 
-cron 为 `*/10 * * * *`。定时播报仅在额度变化达到阈值时发送；手动 `/run` 总是发送，发送成功后更新 KV 基线。
+仅按需查询，无定时任务和持久化状态。
 
 ## 配置
 
 Cloudflare secrets：
 
-- `WECOM_WEBHOOK_URL`
-- `ADMIN_TOKEN`
 - `ZENMUX_MANAGEMENT_KEY`
 - `KRILL_JWT`
 - `TELEGRAM_BOT_TOKEN`：BotFather 签发的 bot token。
@@ -75,4 +71,6 @@ Webhook 校验 secret header，并静默忽略私聊、频道、非 allowlist �
 
 GitHub secret `CLOUDFLARE_API_TOKEN` 需要目标账号的 Worker 部署与资源权限。运行时 secrets 通过 Wrangler 预置，不由工作流写入。
 
-生产地址为 `https://ai-quota-bot.llc1123.workers.dev`，Telegram webhook 为 `/telegram/webhook`。Cloudflare 账号、KV namespace 和历史资源迁移由 `wrangler.jsonc` 管理；保留历史迁移及删除迁移，以支持已有部署正确退役存储。
+生产地址为 `https://ai-quota-bot.llc1123.workers.dev`，Telegram webhook 为 `/telegram/webhook`。`wrangler.jsonc` 显式设置 `crons: []`，部署时清除旧定时任务，并保留历史 Durable Object 迁移及删除迁移，以支持已有部署正确退役存储。
+
+旧企业微信报告的 KV 绑定已移除；移除绑定不会删除 Cloudflare 账号中的 namespace 或数据。部署此版本后，可清理不再使用的 `WECOM_WEBHOOK_URL`、`ADMIN_TOKEN` secrets 和原 `REPORT_STATE` namespace（`5235a9def8144a42bde4ef8d9c8be5e8`）。Telegram webhook 地址和注册配置不变。
