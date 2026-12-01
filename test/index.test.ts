@@ -57,6 +57,7 @@ function webhook(secret = "webhook-secret"): Request {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("Worker HTTP boundary", () => {
@@ -135,56 +136,65 @@ describe("Worker HTTP boundary", () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
-  it("collects real provider snapshots and delivers quota to the requesting Telegram topic", async () => {
-    const deliveries: unknown[] = [];
-    const upstream = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init);
-      switch (request.url) {
-        case "https://zenmux.dev/api/v1/management/subscription/detail":
-          expect(request.headers.get("authorization")).toBe("Bearer management-key");
-          return Response.json({
-            data: {
-              quota_5_hour: { usage_percentage: 0.125, resets_at: null },
-            },
-          });
-        case "https://zenmux.dev/api/v1/management/payg/balance":
-          expect(request.headers.get("authorization")).toBe("Bearer management-key");
-          return Response.json({ data: { total_credits: 33.654 } });
-        case "https://www.krill-code.com/api/subscription":
-          expect(request.headers.get("authorization")).toBe("Bearer krill-jwt");
-          return Response.json({ data: { credit_balance_usd: 100, welfare_balance_usd: 25 } });
-        case "https://api.telegram.org/botbot-token/sendMessage":
-          expect(request.method).toBe("POST");
-          deliveries.push(await request.json());
-          return Response.json({ ok: true, result: { message_id: 43 } });
-        default:
-          throw new Error(`Unexpected upstream URL: ${request.url}`);
-      }
-    });
-    vi.stubGlobal("fetch", upstream);
-    const { ctx, tasks } = executionContext();
+  it.each([
+    { status: 200, expectedKrill: "• Krill AI：$100.00 (余额 $75.00, 赠金 $25.00)" },
+    { status: 503, expectedKrill: "Krill AI\n• 获取失败：" },
+  ])(
+    "delivers quota to the requesting Telegram topic when Krill returns HTTP $status",
+    async ({ status, expectedKrill }) => {
+      vi.useFakeTimers();
+      const deliveries: unknown[] = [];
+      const upstream = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        switch (request.url) {
+          case "https://zenmux.dev/api/v1/management/subscription/detail":
+            expect(request.headers.get("authorization")).toBe("Bearer management-key");
+            return Response.json({
+              data: {
+                quota_5_hour: { usage_percentage: 0.125, resets_at: null },
+              },
+            });
+          case "https://zenmux.dev/api/v1/management/payg/balance":
+            expect(request.headers.get("authorization")).toBe("Bearer management-key");
+            return Response.json({ data: { total_credits: 33.654 } });
+          case "https://www.krill-code.com/api/subscription":
+            expect(request.headers.get("authorization")).toBe("Bearer krill-jwt");
+            if (status === 503) return new Response("unavailable", { status: 503 });
+            return Response.json({ data: { credit_balance_usd: 100, welfare_balance_usd: 25 } });
+          case "https://api.telegram.org/botbot-token/sendMessage":
+            expect(request.method).toBe("POST");
+            deliveries.push(await request.json());
+            return Response.json({ ok: true, result: { message_id: 43 } });
+          default:
+            throw new Error(`Unexpected upstream URL: ${request.url}`);
+        }
+      });
+      vi.stubGlobal("fetch", upstream);
+      const { ctx, tasks } = executionContext();
 
-    const response = await worker.fetch(webhook(), env, ctx);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true });
-    expect(tasks).toHaveLength(1);
-    await Promise.all(tasks);
+      const response = await worker.fetch(webhook(), env, ctx);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+      expect(tasks).toHaveLength(1);
+      await vi.runAllTimersAsync();
+      await Promise.all(tasks);
 
-    expect(deliveries).toEqual([
-      {
-        chat_id: -100123,
-        message_thread_id: 7,
-        reply_parameters: { message_id: 42 },
-        text: expect.stringContaining("ZenMux\n• 5小时窗口：已用 12.5%"),
-      },
-    ]);
-    expect(deliveries[0]).toMatchObject({
-      text: expect.stringContaining("• ZenMux：$33.65"),
-    });
-    expect(deliveries[0]).toMatchObject({
-      text: expect.stringContaining("• Krill AI：$100.00 (余额 $75.00, 赠金 $25.00)"),
-    });
-  });
+      expect(deliveries).toEqual([
+        {
+          chat_id: -100123,
+          message_thread_id: 7,
+          reply_parameters: { message_id: 42 },
+          text: expect.stringContaining("ZenMux\n• 5小时窗口：已用 12.5%"),
+        },
+      ]);
+      expect(deliveries[0]).toMatchObject({
+        text: expect.stringContaining("• ZenMux：$33.65"),
+      });
+      expect(deliveries[0]).toMatchObject({
+        text: expect.stringContaining(expectedKrill),
+      });
+    },
+  );
 
   it("rejects an unauthorized webhook before collection or delivery", async () => {
     const upstream = vi.fn<typeof fetch>();
