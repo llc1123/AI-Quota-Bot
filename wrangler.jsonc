@@ -12,14 +12,8 @@
     "KRILL_API_BASE": "https://www.krill-code.com"
   },
   "triggers": {
-    "crons": ["*/10 * * * *"]
+    "crons": []
   },
-  "kv_namespaces": [
-    {
-      "binding": "REPORT_STATE",
-      "id": "5235a9def8144a42bde4ef8d9c8be5e8"
-    }
-  ],
   "migrations": [
     {
       "tag": "v1",
