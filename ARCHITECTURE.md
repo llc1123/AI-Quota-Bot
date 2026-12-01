@@ -28,7 +28,7 @@ The project uses ESM TypeScript with strict compiler options, Vite with `@cloudf
 3. The handler registers collection and `sendTelegramMessage` with `ctx.waitUntil` and acknowledges the webhook.
 4. `collectSnapshots(env)` collects ZenMux subscription, ZenMux PAYG and Krill subscription data concurrently. Each provider returns normalized values or an error snapshot.
 5. ZenMux requests use a per-isolate serial gate, with at least five seconds between PAYG balance request starts. Separate Worker isolates are not coordinated.
-6. Provider requests have bounded timeouts: ZenMux uses 3 seconds and Krill uses 20 seconds, leaving time to send the response within the webhook background execution budget.
+6. Individual provider requests have bounded timeouts: ZenMux uses 3 seconds and Krill uses 20 seconds. These timeouts exclude queue and collection wait time. They do not guarantee that collection and Telegram delivery finish within Cloudflare's 30-second `ctx.waitUntil()` budget after the webhook response, especially when concurrent queries queue behind ZenMux request pacing.
 
 ## Data model
 
