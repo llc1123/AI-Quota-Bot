@@ -1,39 +1,19 @@
 import { requiredEnv, type SecretName } from "./env";
-import { bearerAuth, json } from "./http";
+import { json } from "./http";
 import { collectSnapshots } from "./providers";
-import { buildMarkdown, buildTelegramMessage } from "./report";
-import { saveReportBaseline, shouldSendScheduledReport } from "./report-state";
+import { buildTelegramMessage } from "./report";
 import {
   handleTelegramWebhook,
   parseTelegramWebhookConfig,
   sendTelegramMessage,
   TelegramConfigurationError,
 } from "./telegram";
-import { sendWecomMarkdown } from "./wecom";
-
-async function adminGuard(request: Request, env: Env): Promise<Response | undefined> {
-  const token = requiredEnv(env, "ADMIN_TOKEN");
-  return bearerAuth(request) === token ? undefined : json({ error: "unauthorized" }, 401);
-}
-
-async function report(env: Env): Promise<{
-  readonly markdown: string;
-  readonly snapshots: Awaited<ReturnType<typeof collectSnapshots>>;
-}> {
-  const snapshots = await collectSnapshots(env);
-  return {
-    snapshots,
-    markdown: buildMarkdown(snapshots),
-  };
-}
 
 async function handleRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true });
   if (request.method === "GET" && url.pathname === "/ready") {
     const requiredNames = [
-      "WECOM_WEBHOOK_URL",
-      "ADMIN_TOKEN",
       "ZENMUX_MANAGEMENT_KEY",
       "KRILL_JWT",
       "TELEGRAM_BOT_TOKEN",
@@ -75,30 +55,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       },
     );
   }
-  const protectedRoute =
-    (request.method === "GET" && url.pathname === "/preview") ||
-    (request.method === "POST" && url.pathname === "/run");
-  if (protectedRoute) {
-    const rejected = await adminGuard(request, env);
-    if (rejected) return rejected;
-  }
-  if (request.method === "GET" && url.pathname === "/preview") return json(await report(env));
-  if (request.method === "POST" && url.pathname === "/run") {
-    const current = await report(env);
-    await sendWecomMarkdown(requiredEnv(env, "WECOM_WEBHOOK_URL"), current.markdown);
-    await saveReportBaseline(env.REPORT_STATE, current.snapshots);
-    return json({ ok: true, snapshots: current.snapshots });
-  }
   return json({ error: "not_found" }, 404);
 }
 
 export default {
   fetch: handleRequest,
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    const current = await report(env);
-    const shouldSend = await shouldSendScheduledReport(env.REPORT_STATE, current.snapshots);
-    if (!shouldSend) return;
-    await sendWecomMarkdown(requiredEnv(env, "WECOM_WEBHOOK_URL"), current.markdown);
-    await saveReportBaseline(env.REPORT_STATE, current.snapshots);
-  },
 } satisfies ExportedHandler<Env>;

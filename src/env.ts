@@ -7,8 +7,6 @@ export function textEnv(value: string | undefined, fallback = ""): string {
 }
 
 export type SecretName =
-  | "WECOM_WEBHOOK_URL"
-  | "ADMIN_TOKEN"
   | "ZENMUX_MANAGEMENT_KEY"
   | "KRILL_JWT"
   | "TELEGRAM_BOT_TOKEN"

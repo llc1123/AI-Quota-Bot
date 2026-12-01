@@ -1,7 +1,5 @@
 import type { ProviderSnapshot, QuotaWindow, WindowKind } from "./providers";
 
-const BAR_WIDTH = 10;
-type FontColor = "comment" | "info" | "warning";
 type MainSnapshot = Exclude<ProviderSnapshot, { readonly kind: "balance" }>;
 
 function percent(value: number): string {
@@ -53,75 +51,9 @@ function orderedMainSnapshots(snapshots: readonly MainSnapshot[]): readonly Main
   );
 }
 
-function color(value: number): FontColor {
-  return value >= 80 ? "warning" : "info";
-}
-
-function colorText(value: string, fontColor: FontColor): string {
-  return `<font color="${fontColor}">${value}</font>`;
-}
-
-function bar(value: number, fontColor: FontColor): string {
-  const clamped = Math.max(0, Math.min(100, value));
-  const filled = Math.round((clamped / 100) * BAR_WIDTH);
-  const filledText = "#".repeat(filled);
-  const emptyText = "-".repeat(BAR_WIDTH - filled);
-  const parts = [
-    filledText ? colorText(filledText, fontColor) : "",
-    emptyText ? colorText(emptyText, "comment") : "",
-  ];
-  return `[${parts.join("")}]`;
-}
-
-function line(window: QuotaWindow): string {
-  const suffix =
-    window.timing === "idle" ? "尚未开始计时" : `剩余 ${remaining(window.remainingMs)}`;
-  return `> ${windowLabel(window)}：用量 ${bar(window.usagePercent, color(window.usagePercent))} ${percent(window.usagePercent)}；${suffix}`;
-}
-
 function balanceText(snapshot: Extract<ProviderSnapshot, { readonly kind: "balance" }>): string {
   const { balance, breakdown } = snapshot;
   return breakdown ? `${balance} (余额 ${breakdown.wallet}, 赠金 ${breakdown.welfare})` : balance;
-}
-
-export function buildMarkdown(
-  snapshots: readonly ProviderSnapshot[],
-  now = new Date(),
-  title = "AI 额度播报",
-): string {
-  const parts = [
-    `**${title}**`,
-    `> 时间：${now.toLocaleString("zh-CN", { hour12: false, timeZone: "Asia/Shanghai" })}`,
-  ];
-  const balances: Extract<ProviderSnapshot, { readonly kind: "balance" }>[] = [];
-  const mainSnapshots: MainSnapshot[] = [];
-  for (const snapshot of snapshots) {
-    if (snapshot.kind === "balance") {
-      balances.push(snapshot);
-      continue;
-    }
-    mainSnapshots.push(snapshot);
-  }
-  for (const snapshot of orderedMainSnapshots(mainSnapshots)) {
-    if (snapshot.kind === "windowed") {
-      parts.push(`\n**${snapshot.provider}**`);
-      parts.push(
-        ...(snapshot.windows.length > 0 ? snapshot.windows.map(line) : ["> 未返回窗口额度"]),
-      );
-      continue;
-    }
-    parts.push(
-      `\n**${snapshot.provider}**`,
-      `> <font color="warning">获取失败</font>：${snapshot.message}`,
-    );
-  }
-  if (balances.length > 0) {
-    parts.push(
-      "\n**备用按量渠道**",
-      ...balances.map((snapshot) => `> ${snapshot.provider}：${balanceText(snapshot)}`),
-    );
-  }
-  return parts.join("\n");
 }
 
 export function buildTelegramMessage(

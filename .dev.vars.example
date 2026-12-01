@@ -1,6 +1,4 @@
 # 复制为 .dev.vars 后填值；不要提交 .dev.vars。
-WECOM_WEBHOOK_URL="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."
-ADMIN_TOKEN="replace-with-a-long-random-value"
 ZENMUX_MANAGEMENT_KEY="..."
 KRILL_JWT="..."
 TELEGRAM_BOT_TOKEN="123456789:replace-with-botfather-token"

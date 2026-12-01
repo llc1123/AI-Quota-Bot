@@ -35,12 +35,6 @@ export async function fetchJson(
   return JSON.parse(text);
 }
 
-export function bearerAuth(request: Request): string | undefined {
-  const header = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match?.[1];
-}
-
 export function joinUrl(base: string, path: string): string {
   return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
 }
